@@ -134,11 +134,14 @@ def _approx_queue_attrs(queue_url: str) -> dict[str, int]:
 
 
 def get_queue_status() -> dict:
-    """Approximate SQS queue status (mirrors old file-queue admin shape)."""
+    """Approximate SQS queue status (mirrors old file-queue admin shape with live in-flight metrics)."""
     if not settings.sqs_queue_url:
         return {
             "total": 0,
             "pending": 0,
+            "processing": 0,
+            "in_flight": 0,
+            "delayed": 0,
             "failed": 0,
             "dead_letter": 0,
             "empty": True,
@@ -150,18 +153,24 @@ def get_queue_status() -> dict:
     if settings.sqs_dlq_url:
         dlq = _approx_queue_attrs(settings.sqs_dlq_url)
 
-    pending = main["messages"] + main["in_flight"] + main["delayed"]
+    pending = main["messages"]
+    in_flight = main["in_flight"]
+    delayed = main["delayed"]
+    total = pending + in_flight + delayed
     return {
-        "total": pending,
+        "total": total,
         "pending": pending,
+        "processing": in_flight,
+        "in_flight": in_flight,
+        "delayed": delayed,
         "failed": 0,
         "dead_letter": dlq["messages"],
-        "empty": pending == 0,
+        "empty": total == 0,
         "backend": "sqs",
         "sqs": {
-            "visible": main["messages"],
-            "in_flight": main["in_flight"],
-            "delayed": main["delayed"],
+            "visible": pending,
+            "in_flight": in_flight,
+            "delayed": delayed,
         },
     }
 

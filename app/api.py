@@ -73,6 +73,12 @@ async def health():
     return await system_controller.health_check()
 
 
+@router.get("/database/stats", tags=["System"])
+async def database_stats():
+    """Get live pgvector database stats."""
+    return await system_controller.database_stats()
+
+
 @router.get("/queue/status", tags=["System"])
 async def queue_status():
     """Check the persistent task queue status."""

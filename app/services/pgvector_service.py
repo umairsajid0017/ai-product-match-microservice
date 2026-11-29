@@ -135,6 +135,77 @@ def upsert_embedding(
             )
 
 
+def upsert_embeddings_batch(items: list[dict]):
+    """Insert or update a batch of product embeddings in a single round-trip."""
+    if not items:
+        return
+    from psycopg2.extras import execute_values
+
+    records = []
+    for item in items:
+        pid = str(item["product_id"])
+        emb = item["embedding"]
+        if len(emb) != VECTOR_SIZE:
+            raise ValueError(f"Expected {VECTOR_SIZE}-d embedding, got {len(emb)}")
+        meta = dict(item.get("metadata") or {})
+        meta.setdefault("product_id", pid)
+        stored_url = item.get("image_url") or meta.get("image_url")
+        records.append((pid, emb, Json(meta), stored_url))
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            execute_values(
+                cur,
+                """
+                INSERT INTO product_embeddings (product_id, embedding, metadata, image_url, updated_at)
+                VALUES %s
+                ON CONFLICT (product_id) DO UPDATE SET
+                    embedding = EXCLUDED.embedding,
+                    metadata = EXCLUDED.metadata,
+                    image_url = COALESCE(EXCLUDED.image_url, product_embeddings.image_url),
+                    updated_at = NOW()
+                """,
+                records,
+                template="(%s, %s::vector, %s, %s, NOW())",
+            )
+
+
+def get_database_stats() -> dict:
+    """Return live database embedding count, vector dimension, latest updated timestamp."""
+    try:
+        with get_connection() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute(
+                    """
+                    SELECT 
+                        COUNT(*) AS total_vectors,
+                        MAX(updated_at) AS latest_updated_at,
+                        MIN(updated_at) AS oldest_updated_at
+                    FROM product_embeddings
+                    """
+                )
+                row = cur.fetchone() or {}
+                total = int(row.get("total_vectors") or 0)
+                latest = row.get("latest_updated_at")
+                oldest = row.get("oldest_updated_at")
+                return {
+                    "total_vectors": total,
+                    "dimension": VECTOR_SIZE,
+                    "latest_updated_at": latest.isoformat() if latest else None,
+                    "oldest_updated_at": oldest.isoformat() if oldest else None,
+                    "status": "connected",
+                }
+    except Exception as e:
+        return {
+            "total_vectors": 0,
+            "dimension": VECTOR_SIZE,
+            "latest_updated_at": None,
+            "oldest_updated_at": None,
+            "status": "error",
+            "error": str(e),
+        }
+
+
 def search_similar(embedding: list[float], top_k: int = 10, product_ids: list[str] | None = None) -> list[dict]:
     """
     Cosine similarity search.

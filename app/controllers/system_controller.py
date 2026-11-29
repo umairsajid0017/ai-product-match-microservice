@@ -6,11 +6,17 @@ Handles health checks and queue management (SQS).
 
 from app.schemas.requests import HealthResponse
 from app.services import sqs_queue
+from app.services.pgvector_service import get_database_stats
 
 
 async def health_check():
     """Returns application health status."""
     return HealthResponse(status="ok")
+
+
+async def database_stats():
+    """Returns live pgvector database stats."""
+    return get_database_stats()
 
 
 async def queue_status():

@@ -30,15 +30,25 @@ def generate_embedding_from_image(image: Image.Image) -> list[float]:
 
     Returns a 512-dimensional float list (for ViT-B/32).
     """
+    return generate_embeddings_from_images([image])[0]
+
+
+def generate_embeddings_from_images(images: list[Image.Image]) -> list[list[float]]:
+    """
+    Batch function: preprocess multiple images → stack into single batch tensor
+    → single CLIP encode_image forward pass → L2 normalize → return list of 512-d vectors.
+    """
+    if not images:
+        return []
     import torch
 
     model, preprocess, _ = get_model()
     device = next(model.parameters()).device
 
-    tensor = preprocess(image).unsqueeze(0).to(device)
+    tensors = torch.stack([preprocess(img) for img in images]).to(device)
 
     with torch.no_grad():
-        features = model.encode_image(tensor)
+        features = model.encode_image(tensors)
         features = features / features.norm(dim=-1, keepdim=True)
 
-    return features.cpu().numpy().flatten().tolist()
+    return features.cpu().numpy().tolist()

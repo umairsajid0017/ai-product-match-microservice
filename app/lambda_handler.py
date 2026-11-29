@@ -24,22 +24,11 @@ def handler(event, context):
 
 
 def worker_handler(event, context):
-    """SQS consumer for embedding jobs."""
-    from app.workers.embedding_worker import process_task
+    """SQS consumer for embedding jobs — processes records in high-throughput batches."""
+    from app.workers.embedding_worker import process_batch
 
-    failures = []
-    for record in event.get("Records", []):
-        message_id = record.get("messageId")
-        try:
-            body = record.get("body") or "{}"
-            task = json.loads(body)
-            print(
-                f"[Worker] Processing task {task.get('task_id')} "
-                f"product={task.get('product_id')}"
-            )
-            process_task(task)
-        except Exception as e:
-            print(f"[Worker] Failed message {message_id}: {e}")
-            failures.append({"itemIdentifier": message_id})
+    records = event.get("Records", [])
+    if not records:
+        return {"batchItemFailures": []}
 
-    return {"batchItemFailures": failures}
+    return process_batch(records)

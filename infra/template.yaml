@@ -1,4 +1,4 @@
-AWSTemplateFormatVersion: '2010-09-09'
+AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Everystore product-match — Lambda + API Gateway + SQS + Neon pgvector
 
@@ -19,11 +19,11 @@ Parameters:
 
   SimilarityThreshold:
     Type: String
-    Default: '0.70'
+    Default: "0.70"
 
   DefaultTopK:
     Type: String
-    Default: '10'
+    Default: "10"
 
   AllowedImageHosts:
     Type: String
@@ -58,13 +58,13 @@ Resources:
   EmbedDeadLetterQueue:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: !Sub '${AWS::StackName}-embed-dlq'
+      QueueName: !Sub "${AWS::StackName}-embed-dlq"
       MessageRetentionPeriod: 1209600
 
   EmbedQueue:
     Type: AWS::SQS::Queue
     Properties:
-      QueueName: !Sub '${AWS::StackName}-embed'
+      QueueName: !Sub "${AWS::StackName}-embed"
       VisibilityTimeout: 180
       MessageRetentionPeriod: 345600
       RedrivePolicy:
@@ -75,7 +75,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
-        Version: '2012-10-17'
+        Version: "2012-10-17"
         Statement:
           - Effect: Allow
             Principal:
@@ -86,7 +86,7 @@ Resources:
       Policies:
         - PolicyName: ProductMatchAccess
           PolicyDocument:
-            Version: '2012-10-17'
+            Version: "2012-10-17"
             Statement:
               - Effect: Allow
                 Action:
@@ -104,7 +104,7 @@ Resources:
                   - s3:PutObject
                   - s3:GetObject
                   - s3:DeleteObject
-                Resource: !Sub '${StagingBucket.Arn}/embed-uploads/*'
+                Resource: !Sub "${StagingBucket.Arn}/embed-uploads/*"
 
   ApiFunction:
     Type: AWS::Serverless::Function
@@ -113,7 +113,7 @@ Resources:
       DockerContext: ..
       DockerTag: product-match-latest
     Properties:
-      FunctionName: !Sub '${AWS::StackName}-api'
+      FunctionName: !Sub "${AWS::StackName}-api"
       PackageType: Image
       ImageConfig:
         Command:
@@ -178,6 +178,12 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /queue/status
             Method: GET
+        DatabaseStats:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /database/stats
+            Method: GET
         DeadLettersGet:
           Type: HttpApi
           Properties:
@@ -198,7 +204,7 @@ Resources:
       DockerContext: ..
       DockerTag: product-match-latest
     Properties:
-      FunctionName: !Sub '${AWS::StackName}-search'
+      FunctionName: !Sub "${AWS::StackName}-search"
       PackageType: Image
       ImageConfig:
         Command:
@@ -241,7 +247,7 @@ Resources:
       DockerContext: ..
       DockerTag: product-match-latest
     Properties:
-      FunctionName: !Sub '${AWS::StackName}-worker'
+      FunctionName: !Sub "${AWS::StackName}-worker"
       PackageType: Image
       ImageConfig:
         Command:
@@ -274,7 +280,8 @@ Resources:
           Type: SQS
           Properties:
             Queue: !GetAtt EmbedQueue.Arn
-            BatchSize: 1
+            BatchSize: 10
+            MaximumBatchingWindowInSeconds: 2
             FunctionResponseTypes:
               - ReportBatchItemFailures
 
@@ -284,9 +291,9 @@ Resources:
       StageName: $default
       CorsConfiguration:
         AllowOrigins:
-          - '*'
+          - "*"
         AllowHeaders:
-          - '*'
+          - "*"
         AllowMethods:
           - GET
           - POST
@@ -296,7 +303,7 @@ Resources:
 Outputs:
   ApiUrl:
     Description: Public product-match API base URL (set as PRODUCT_MATCH_URL)
-    Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
   HttpApiId:
     Value: !Ref HttpApi
   EmbedQueueUrl:
