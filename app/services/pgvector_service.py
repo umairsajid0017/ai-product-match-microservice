@@ -141,7 +141,8 @@ def upsert_embeddings_batch(items: list[dict]):
         return
     from psycopg2.extras import execute_values
 
-    records = []
+    # Deduplicate within the batch by product_id (PostgreSQL ON CONFLICT cannot touch same row twice in one statement)
+    deduped = {}
     for item in items:
         pid = str(item["product_id"])
         emb = item["embedding"]
@@ -150,24 +151,46 @@ def upsert_embeddings_batch(items: list[dict]):
         meta = dict(item.get("metadata") or {})
         meta.setdefault("product_id", pid)
         stored_url = item.get("image_url") or meta.get("image_url")
-        records.append((pid, emb, Json(meta), stored_url))
+
+        # Prefer main image if duplicate product_id appears in the same batch
+        if pid in deduped and not meta.get("is_main", False):
+            continue
+        deduped[pid] = (pid, emb, Json(meta), stored_url)
+
+    records = list(deduped.values())
 
     with get_connection() as conn:
         with conn.cursor() as cur:
-            execute_values(
-                cur,
-                """
-                INSERT INTO product_embeddings (product_id, embedding, metadata, image_url, updated_at)
-                VALUES %s
-                ON CONFLICT (product_id) DO UPDATE SET
-                    embedding = EXCLUDED.embedding,
-                    metadata = EXCLUDED.metadata,
-                    image_url = COALESCE(EXCLUDED.image_url, product_embeddings.image_url),
-                    updated_at = NOW()
-                """,
-                records,
-                template="(%s, %s::vector, %s, %s, NOW())",
-            )
+            try:
+                execute_values(
+                    cur,
+                    """
+                    INSERT INTO product_embeddings (product_id, embedding, metadata, image_url, updated_at)
+                    VALUES %s
+                    ON CONFLICT (product_id) DO UPDATE SET
+                        embedding = EXCLUDED.embedding,
+                        metadata = EXCLUDED.metadata,
+                        image_url = COALESCE(EXCLUDED.image_url, product_embeddings.image_url),
+                        updated_at = NOW()
+                    """,
+                    records,
+                    template="(%s, %s::vector, %s, %s, NOW())",
+                )
+            except Exception:
+                conn.rollback()
+                for rec in records:
+                    cur.execute(
+                        """
+                        INSERT INTO product_embeddings (product_id, embedding, metadata, image_url, updated_at)
+                        VALUES (%s, %s::vector, %s, %s, NOW())
+                        ON CONFLICT (product_id) DO UPDATE SET
+                            embedding = EXCLUDED.embedding,
+                            metadata = EXCLUDED.metadata,
+                            image_url = COALESCE(EXCLUDED.image_url, product_embeddings.image_url),
+                            updated_at = NOW()
+                        """,
+                        rec,
+                    )
 
 
 def get_database_stats() -> dict:

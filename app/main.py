@@ -7,6 +7,8 @@ Everystore AI Image Matching Microservice
 - Registers API routes and security middleware
 """
 
+import utils.transport
+import utils.session
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends
