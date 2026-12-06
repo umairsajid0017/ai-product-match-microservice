@@ -29,3 +29,4 @@ infra/params.env
 
 config.bat
 node_modules
+.env
