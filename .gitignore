@@ -9,10 +9,8 @@ __pycache__/
 *$py.class
 
 # Environment Variables
-.env
 
 # IDE / Editor
-.vscode/
 .idea/
 
 # Images (if any in current dir)
@@ -24,9 +22,10 @@ qdrant_data/
 orig_images/
 test_qdrant_data/
 task_queue/
-.env
 
 params.env
 infra/params.env
 .aws-sam/
 
+config.bat
+node_modules
