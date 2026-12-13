@@ -28,5 +28,6 @@ infra/params.env
 .aws-sam/
 
 node_modules
+.env
+.env.*
 !.env.example
-config.bat
